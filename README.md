@@ -1,0 +1,63 @@
+# JOONS Obsidian 261218
+
+JOONS 3.0 Obsidian vault module. Four pure connection paths are
+exposed as separate tools and never merged; the AI picks one.
+No resident index is built here and no paid service is used.
+Vault sync is Syncthing (free); installing it is out of scope
+for this module.
+
+## Connection paths
+
+| Tool | Pure program | Notes |
+| --- | --- | --- |
+| `notes.search_omnisearch` | Omnisearch plugin HTTP API | Default `http://127.0.0.1:51361`, override `JOONS_OMNISEARCH_URL` |
+| `notes.search_cli` | Official Obsidian CLI (`obsidian`) | Requires the Obsidian app running |
+| `notes.search_rest` | Local REST API plugin | Default `https://127.0.0.1:27124`, override `JOONS_OBSIDIAN_REST_URL`; key in `JOONS_OBSIDIAN_REST_KEY` |
+| `notes.search_rg` | ripgrep (`rg`) | Explicit fallback when the app is not running; result says so |
+
+The Local REST API plugin also provides the Obsidian MCP mode;
+register that plugin's MCP endpoint directly in MCP clients that
+want it. This module calls the same plugin over HTTP so the
+search paths stay comparable and transparent.
+
+A missing program or a stopped Obsidian app/plugin is an
+explicit error naming what is missing, never a silent substitute.
+
+## Vault tools
+
+| Tool | Notes |
+| --- | --- |
+| `notes.read` | Read one note, capped at 1 MiB |
+| `notes.write` | Create or append only, no overwrite. Approval required |
+| `notes.list` | List Markdown notes under a vault folder |
+| `notes.links` | Wikilink targets and broken ones |
+| `wiki.sources` | Source notes for wiki digest, with titles |
+| `wiki.write` | Create a wiki page, Obsidian-standard frontmatter. Approval required |
+| `notes.standardize` | Standardized copy (`<name>.standard.md`), original preserved. Approval required |
+
+Markdown follows the Obsidian pure standard: YAML frontmatter,
+`[[wikilinks]]`, `#tags`. Wiki digest is implemented in Rust in
+this module, following the Obsidian standard way.
+
+## Run
+
+```text
+joons-obsidian serve                       # MCP over stdio
+joons-obsidian search-cli <query> [--vault <name>]
+joons-obsidian search-rg <pattern> <vault-folder>
+joons-obsidian read <vault-folder> <path>
+joons-obsidian list <vault-folder>
+joons-obsidian links <vault-folder>
+```
+
+## Develop
+
+Rust edition 2024, MIT, English documentation. See
+[STANDARD.md](STANDARD.md) and [AGENTS.md](AGENTS.md).
+
+```text
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
+```
