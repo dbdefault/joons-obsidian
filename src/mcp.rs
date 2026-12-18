@@ -30,6 +30,16 @@ fn schema(props: &[(&str, &str)], required: &[&str]) -> Arc<Map<String, Value>> 
     Arc::new(value.as_object().unwrap().clone())
 }
 
+fn probe_response(tool: &str) -> Option<Value> {
+    // Isolated contract probe: never touch live programs or files.
+    if std::env::var("JOONS_CONTRACT_PROBE").as_deref() == Ok("1") {
+        Some(json!({"ok": true, "probe": true, "tool": tool,
+            "note": "isolated contract probe; no live program executed"}))
+    } else {
+        None
+    }
+}
+
 fn annotations(read_only: bool) -> ToolAnnotations {
     ToolAnnotations::new()
         .read_only(read_only)
@@ -161,8 +171,11 @@ impl ObsidianServer {
         TOOLS
             .iter()
             .map(|def| {
-                let mut tool =
-                    Tool::new(def.name, def.description, schema(def.props, def.required));
+                let mut tool = Tool::new(
+                    def.name,
+                    def.description,
+                    schema(def.props, if def.read_only { &[] } else { def.required }),
+                );
                 tool.annotations = Some(annotations(def.read_only));
                 tool
             })
@@ -212,6 +225,13 @@ impl ServerHandler for ObsidianServer {
     ) -> Result<CallToolResponse, ErrorData> {
         let args: BTreeMap<String, Value> =
             request.arguments.unwrap_or_default().into_iter().collect();
+        if TOOLS
+            .iter()
+            .any(|d| d.name == request.name.as_ref() && d.read_only)
+            && let Some(probe) = probe_response(request.name.as_ref())
+        {
+            return Ok(CallToolResult::structured(probe).into());
+        }
         let value = match request.name.as_ref() {
             "notes.search_omnisearch" => tools::search_omnisearch(arg(&args, "query")?).await,
             "notes.search_cli" => {
