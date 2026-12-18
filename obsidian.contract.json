@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "args": [
+    "serve"
+  ],
+  "contracts": [
+    {
+      "tool": "notes.search_omnisearch",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.search_omnisearch"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.search_cli",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.search_cli"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.search_rest",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.search_rest"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.search_rg",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.search_rg"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.read",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.read"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.write",
+      "metadata_only": true,
+      "arguments": {},
+      "schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Note path inside vault"
+          },
+          "content": {
+            "type": "string",
+            "description": "Markdown content"
+          },
+          "mode": {
+            "type": "string",
+            "description": "create or append"
+          }
+        },
+        "required": [
+          "vault",
+          "path",
+          "content",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "tool": "notes.list",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.list"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.links",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.links"
+          }
+        }
+      }
+    },
+    {
+      "tool": "wiki.sources",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "wiki.sources"
+          }
+        }
+      }
+    },
+    {
+      "tool": "wiki.write",
+      "metadata_only": true,
+      "arguments": {},
+      "schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Wiki page path inside vault"
+          },
+          "content": {
+            "type": "string",
+            "description": "Markdown content"
+          }
+        },
+        "required": [
+          "vault",
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "tool": "notes.standardize",
+      "metadata_only": true,
+      "arguments": {},
+      "schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Note path inside vault"
+          }
+        },
+        "required": [
+          "vault",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

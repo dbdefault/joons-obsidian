@@ -1,1 +1,145 @@
-{"args":["serve"],"executable":"joons-obsidian","module":"JOONS Obsidian 261218","product":"JOONS 3.0","repository":"dbdefault/joons-obsidian","revision":"261218","schema_version":1,"targets":["windows-x86_64","linux-x86_64"],"tools":[{"category":"Obsidian/Search","description":"Search with Omnisearch plugin HTTP API.","id":"notes.search_omnisearch"},{"category":"Obsidian/Search","description":"Search with the official Obsidian CLI.","id":"notes.search_cli"},{"category":"Obsidian/Search","description":"Search with the Local REST API plugin.","id":"notes.search_rest"},{"category":"Obsidian/Search","description":"Fallback vault search with ripgrep.","id":"notes.search_rg"},{"category":"Obsidian/Read","description":"Read one note from a vault.","id":"notes.read"},{"category":"Obsidian/Write","description":"Create or append a note. Requires user approval.","id":"notes.write"},{"category":"Obsidian/List","description":"List Markdown notes in a vault folder.","id":"notes.list"},{"category":"Obsidian/Links","description":"Wikilink targets and broken ones.","id":"notes.links"},{"category":"Obsidian/Wiki","description":"Source notes for wiki digest.","id":"wiki.sources"},{"category":"Obsidian/Wiki","description":"Create a wiki page. Requires user approval.","id":"wiki.write"},{"category":"Obsidian/Standardize","description":"Standardized copy, original preserved. Requires user approval.","id":"notes.standardize"}],"transport":"stdio"}
+{
+  "args": [
+    "serve"
+  ],
+  "executable": "joons-obsidian",
+  "module": "JOONS Obsidian 261218",
+  "product": "JOONS 3.0",
+  "repository": "dbdefault/joons-obsidian",
+  "revision": "261218",
+  "schema_version": 1,
+  "targets": [
+    "windows-x86_64",
+    "linux-x86_64"
+  ],
+  "tools": [
+    {
+      "category": "Obsidian/Search",
+      "description": "Search with Omnisearch plugin HTTP API.",
+      "id": "notes.search_omnisearch"
+    },
+    {
+      "category": "Obsidian/Search",
+      "description": "Search with the official Obsidian CLI.",
+      "id": "notes.search_cli"
+    },
+    {
+      "category": "Obsidian/Search",
+      "description": "Search with the Local REST API plugin.",
+      "id": "notes.search_rest"
+    },
+    {
+      "category": "Obsidian/Search",
+      "description": "Fallback vault search with ripgrep.",
+      "id": "notes.search_rg"
+    },
+    {
+      "category": "Obsidian/Read",
+      "description": "Read one note from a vault.",
+      "id": "notes.read"
+    },
+    {
+      "category": "Obsidian/Write",
+      "description": "Create or append a note. Requires user approval.",
+      "id": "notes.write",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Note path inside vault"
+          },
+          "content": {
+            "type": "string",
+            "description": "Markdown content"
+          },
+          "mode": {
+            "type": "string",
+            "description": "create or append"
+          }
+        },
+        "required": [
+          "vault",
+          "path",
+          "content",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "category": "Obsidian/List",
+      "description": "List Markdown notes in a vault folder.",
+      "id": "notes.list"
+    },
+    {
+      "category": "Obsidian/Links",
+      "description": "Wikilink targets and broken ones.",
+      "id": "notes.links"
+    },
+    {
+      "category": "Obsidian/Wiki",
+      "description": "Source notes for wiki digest.",
+      "id": "wiki.sources"
+    },
+    {
+      "category": "Obsidian/Wiki",
+      "description": "Create a wiki page. Requires user approval.",
+      "id": "wiki.write",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Wiki page path inside vault"
+          },
+          "content": {
+            "type": "string",
+            "description": "Markdown content"
+          }
+        },
+        "required": [
+          "vault",
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "category": "Obsidian/Standardize",
+      "description": "Standardized copy, original preserved. Requires user approval.",
+      "id": "notes.standardize",
+      "metadata_only": true,
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "Vault folder path"
+          },
+          "path": {
+            "type": "string",
+            "description": "Note path inside vault"
+          }
+        },
+        "required": [
+          "vault",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "transport": "stdio"
+}
