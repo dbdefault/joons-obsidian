@@ -23,10 +23,24 @@ search paths stay comparable and transparent.
 A missing program or a stopped Obsidian app/plugin is an
 explicit error naming what is missing, never a silent substitute.
 
+## Official Obsidian skills (notes.guide)
+
+The seven official skills from
+[obsidianmd/obsidian-skills](https://github.com/obsidianmd/obsidian-skills)
+(MIT) are bundled unchanged under `skills/obsidian/` and exposed
+through the read-only `notes.guide` tool: no topic returns the
+index, `topic=markdown|bases|canvas|cli|headless|defuddle|knap`
+returns that skill. Short description first, full guide second,
+so any AI on JOONS 3.0 reads the official instructions instead of
+JOONS re-implementing Obsidian formats in custom code. The
+duplicate check against existing JOONS tools is in
+`skills/obsidian/SOURCE.md`; no new execution code is added.
+
 ## Vault tools
 
 | Tool | Notes |
 | --- | --- |
+| `notes.guide` | Official Obsidian skill guides (7 skills) |
 | `notes.read` | Read one note, capped at 1 MiB |
 | `notes.write` | Create or append only, no overwrite. Approval required |
 | `notes.list` | List Markdown notes under a vault folder |
@@ -48,6 +62,7 @@ joons-obsidian search-rg <pattern> <vault-folder>
 joons-obsidian read <vault-folder> <path>
 joons-obsidian list <vault-folder>
 joons-obsidian links <vault-folder>
+joons-obsidian guide [markdown|bases|canvas|cli|headless|defuddle|knap]
 ```
 
 ## Develop

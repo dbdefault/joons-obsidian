@@ -5,6 +5,29 @@
   ],
   "contracts": [
     {
+      "tool": "notes.guide",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.guide"
+          }
+        }
+      }
+    },
+    {
       "tool": "notes.search_omnisearch",
       "arguments": {},
       "output_schema": {

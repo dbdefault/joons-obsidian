@@ -16,6 +16,7 @@
 //! Converting existing files is the separate notes.standardize
 //! tool: original preserved, approval gate applies.
 
+pub mod guide;
 pub mod mcp;
 pub mod tools;
 

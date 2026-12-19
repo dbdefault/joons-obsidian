@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 
+use joons_obsidian::guide;
 use joons_obsidian::mcp::serve_stdio;
 use joons_obsidian::tools;
 use joons_obsidian::{MODULE, REVISION};
@@ -34,6 +35,8 @@ enum Command {
     List { vault: String },
     /// Report broken wikilink targets.
     Links { vault: String },
+    /// Read an official Obsidian skill guide (no topic: index).
+    Guide { topic: Option<String> },
     /// Run the MCP server over stdio.
     Serve,
 }
@@ -59,6 +62,7 @@ async fn main() -> ExitCode {
         Command::Read { vault, path } => tools::read(&vault, &path).await,
         Command::List { vault } => tools::list(&vault, None).await,
         Command::Links { vault } => tools::links(&vault).await,
+        Command::Guide { topic } => guide::guide(topic.as_deref()),
         Command::Serve => {
             return match serve_stdio().await {
                 Ok(()) => ExitCode::SUCCESS,

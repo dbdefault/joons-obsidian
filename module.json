@@ -14,6 +14,11 @@
   ],
   "tools": [
     {
+      "category": "Obsidian/Guide",
+      "description": "Official Obsidian skill guides (7 skills, MIT).",
+      "id": "notes.guide"
+    },
+    {
       "category": "Obsidian/Search",
       "description": "Search with Omnisearch plugin HTTP API.",
       "id": "notes.search_omnisearch"

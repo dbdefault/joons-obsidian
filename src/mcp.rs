@@ -10,6 +10,7 @@ use rmcp::service::{RequestContext, RoleServer};
 use rmcp::{ServerHandler, ServiceExt, transport::stdio};
 use serde_json::{Map, Value, json};
 
+use crate::guide;
 use crate::tools::{self, ObsidianError};
 use crate::{MODULE, REVISION};
 
@@ -58,6 +59,13 @@ struct ToolDef {
 
 const TOOLS: &[ToolDef] = &[
     ToolDef {
+        name: "notes.guide",
+        description: "Read an official Obsidian skill guide. No topic: index of 7 skills. Topics: markdown, bases, canvas, cli, headless, defuddle, knap.",
+        props: &[("topic", "Guide topic (optional)")],
+        required: &[],
+        read_only: true,
+    },
+    ToolDef {
         name: "notes.search_omnisearch",
         description: "Search the vault with the Omnisearch plugin HTTP API. Errors by name if Obsidian or the plugin is not running.",
         props: &[("query", "Search query")],
@@ -66,7 +74,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "notes.search_cli",
-        description: "Search the vault with the official Obsidian CLI. Requires the Obsidian app running.",
+        description: "Search the vault with the official Obsidian CLI. Requires the Obsidian app running. Detail: notes.guide topic=cli.",
         props: &[
             ("query", "Search query"),
             ("vault", "Vault name (optional)"),
@@ -103,7 +111,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "notes.write",
-        description: "Create or append a note. No overwrite, no delete. Requires user approval.",
+        description: "Create or append a note. No overwrite, no delete. Detail: notes.guide topic=markdown.",
         props: &[
             ("vault", "Vault folder path"),
             ("path", "Note path inside vault"),
@@ -233,6 +241,7 @@ impl ServerHandler for ObsidianServer {
             return Ok(CallToolResult::structured(probe).into());
         }
         let value = match request.name.as_ref() {
+            "notes.guide" => guide::guide(opt_arg(&args, "topic")),
             "notes.search_omnisearch" => tools::search_omnisearch(arg(&args, "query")?).await,
             "notes.search_cli" => {
                 tools::search_cli(arg(&args, "query")?, opt_arg(&args, "vault")).await
