@@ -1,5 +1,9 @@
 # JOONS Obsidian 261218
 
+Maintainers: start with the [maintenance and repair manual](MAINTENANCE.md).
+It maps every tool to its implementation, contracts, safety boundaries,
+diagnostics, and verification steps for an independent checkout.
+
 JOONS 3.0 Obsidian vault module. Four pure connection paths are
 exposed as separate tools and never merged; the AI picks one.
 No resident index is built here and no paid service is used.
@@ -57,7 +61,9 @@ this module, following the Obsidian standard way.
 
 ```text
 joons-obsidian serve                       # MCP over stdio
+joons-obsidian search-omnisearch <query>
 joons-obsidian search-cli <query> [--vault <name>]
+joons-obsidian search-rest <query>
 joons-obsidian search-rg <pattern> <vault-folder>
 joons-obsidian read <vault-folder> <path>
 joons-obsidian list <vault-folder>
