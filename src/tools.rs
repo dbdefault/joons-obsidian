@@ -135,6 +135,12 @@ pub async fn search_omnisearch(query: &str) -> Result<Value> {
     Ok(program_value(out))
 }
 
+const OBSIDIAN_CLI: &str = if cfg!(windows) {
+    "Obsidian.com"
+} else {
+    "obsidian"
+};
+
 /// notes.search_cli: official Obsidian CLI search.
 /// Requires the Obsidian app running; errors say so.
 pub async fn search_cli(query: &str, vault: Option<&str>) -> Result<Value> {
@@ -144,7 +150,7 @@ pub async fn search_cli(query: &str, vault: Option<&str>) -> Result<Value> {
     }
     args.push("search".into());
     args.push(format!("query={query}"));
-    let out = run_program("obsidian", &args).await?;
+    let out = run_program(OBSIDIAN_CLI, &args).await?;
     Ok(program_value(out))
 }
 
@@ -189,20 +195,26 @@ pub async fn search_rest(query: &str) -> Result<Value> {
 /// notes.search_rg: ripgrep fallback for when the Obsidian app
 /// is not running. The program field says this is the fallback.
 pub async fn search_rg(pattern: &str, vault: &str) -> Result<Value> {
-    let out = run_program(
-        "rg",
-        &[
-            "--line-number".into(),
-            "--no-heading".into(),
-            "--color=never".into(),
-            "--glob".into(),
-            "*.md".into(),
-            "--".into(),
-            pattern.to_string(),
-            vault.to_string(),
-        ],
-    )
-    .await?;
+    search_rg_with_links(pattern, vault, false).await
+}
+
+fn rg_args(pattern: &str, vault: &str, follow: bool) -> Vec<String> {
+    let mut args = vec![
+        "--line-number".into(),
+        "--no-heading".into(),
+        "--color=never".into(),
+        "--glob".into(),
+        "*.md".into(),
+    ];
+    if follow {
+        args.push("--follow".into());
+    }
+    args.extend(["--".into(), pattern.into(), vault.into()]);
+    args
+}
+
+pub async fn search_rg_with_links(pattern: &str, vault: &str, follow: bool) -> Result<Value> {
+    let out = run_program("rg", &rg_args(pattern, vault, follow)).await?;
     let mut v = program_value(out);
     if let Some(obj) = v.as_object_mut() {
         obj.insert(
@@ -502,6 +514,19 @@ pub fn convert_md_links(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_search_uses_console_launcher() {
+        assert_eq!(OBSIDIAN_CLI, "Obsidian.com");
+    }
+
+    #[test]
+    fn follow_is_explicit_and_precedes_pattern() {
+        assert!(!rg_args("test", ".", false).iter().any(|a| a == "--follow"));
+        let args = rg_args("--follow", ".", true);
+        assert_eq!(&args[args.len() - 4..], ["--follow", "--", "--follow", "."]);
+    }
 
     #[test]
     fn converts_md_links_only() {

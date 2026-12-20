@@ -3,10 +3,10 @@
     "serve"
   ],
   "executable": "joons-obsidian",
-  "module": "JOONS Obsidian 261218",
+  "module": "JOONS Obsidian 261220",
   "product": "JOONS 3.0",
   "repository": "dbdefault/joons-obsidian",
-  "revision": "261218",
+  "revision": "261220",
   "schema_version": 1,
   "targets": [
     "windows-x86_64",

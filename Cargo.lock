@@ -403,7 +403,7 @@ dependencies = [
 
 [[package]]
 name = "joons-obsidian"
-version = "0.1.0+261218"
+version = "0.1.0+261220"
 dependencies = [
  "assert_cmd",
  "clap",

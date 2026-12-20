@@ -1,4 +1,4 @@
-//! JOONS 3.0 - JOONS Obsidian 261218
+//! JOONS 3.0 - JOONS Obsidian 261220
 //!
 //! Obsidian vault module. Four pure connection paths are exposed
 //! as separate tools and never merged: Omnisearch (HTTP), the
@@ -21,7 +21,7 @@ pub mod mcp;
 pub mod tools;
 
 pub const PRODUCT: &str = "JOONS 3.0";
-pub const MODULE: &str = "JOONS Obsidian 261218";
-pub const REVISION: &str = "261218";
+pub const MODULE: &str = "JOONS Obsidian 261220";
+pub const REVISION: &str = "261220";
 pub const SCHEMA_VERSION: u32 = 1;
 pub const BUILD_COMMIT: &str = env!("JOONS_BUILD_COMMIT");
