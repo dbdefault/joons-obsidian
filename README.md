@@ -1,4 +1,4 @@
-# JOONS Obsidian 261218
+# JOONS Obsidian 261220
 
 Maintainers: start with the [maintenance and repair manual](MAINTENANCE.md).
 It maps every tool to its implementation, contracts, safety boundaries,
@@ -15,7 +15,7 @@ for this module.
 | Tool | Pure program | Notes |
 | --- | --- | --- |
 | `notes.search_omnisearch` | Omnisearch plugin HTTP API | Default `http://127.0.0.1:51361`, override `JOONS_OMNISEARCH_URL` |
-| `notes.search_cli` | Official Obsidian CLI (`obsidian`) | Requires the Obsidian app running |
+| `notes.search_cli` | Official Obsidian CLI (`Obsidian.com` on Windows, `obsidian` elsewhere) | Requires the Obsidian app running |
 | `notes.search_rest` | Local REST API plugin | Default `https://127.0.0.1:27124`, override `JOONS_OBSIDIAN_REST_URL`; key in `JOONS_OBSIDIAN_REST_KEY` |
 | `notes.search_rg` | ripgrep (`rg`) | Explicit fallback when the app is not running; result says so |
 
@@ -56,6 +56,20 @@ duplicate check against existing JOONS tools is in
 Markdown follows the Obsidian pure standard: YAML frontmatter,
 `[[wikilinks]]`, `#tags`. Wiki digest is implemented in Rust in
 this module, following the Obsidian standard way.
+
+## Searching linked vaults
+
+Enable the official CLI and put its folder on PATH for the account running
+the module. On Windows the console launcher returns search results to stdout;
+the desktop executable can exit successfully with no search output.
+Pass the registered vault name to `notes.search_cli`, not its folder path.
+
+For file search, `notes.search_rg` accepts a folder path. By default ripgrep
+skips nested directory links. For a trusted wiki assembled from junctions,
+use `{"vault":"C:/Example/wiki","pattern":"example","links":"follow"}`.
+This passes `--follow` to ripgrep, including links outside the folder.
+Only enable it if all targets are trusted. Omit `links` for normal searches.
+No additional index or background process is needed.
 
 ## Run
 

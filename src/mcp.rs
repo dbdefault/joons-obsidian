@@ -95,6 +95,10 @@ const TOOLS: &[ToolDef] = &[
         props: &[
             ("pattern", "Search pattern"),
             ("vault", "Vault folder path"),
+            (
+                "links",
+                "Set to follow only for trusted linked folders; targets may be outside the vault",
+            ),
         ],
         required: &["pattern", "vault"],
         read_only: true,
@@ -248,7 +252,15 @@ impl ServerHandler for ObsidianServer {
             }
             "notes.search_rest" => tools::search_rest(arg(&args, "query")?).await,
             "notes.search_rg" => {
-                tools::search_rg(arg(&args, "pattern")?, arg(&args, "vault")?).await
+                let pattern = arg(&args, "pattern")?;
+                let vault = arg(&args, "vault")?;
+                match opt_arg(&args, "links") {
+                    None => tools::search_rg(pattern, vault).await,
+                    Some("follow") => tools::search_rg_with_links(pattern, vault, true).await,
+                    Some(_) => {
+                        return Err(ErrorData::invalid_params("expected links=follow", None));
+                    }
+                }
             }
             "notes.read" => tools::read(arg(&args, "vault")?, arg(&args, "path")?).await,
             "notes.write" => {
