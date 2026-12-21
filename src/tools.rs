@@ -340,6 +340,8 @@ pub async fn search_rg_with_links(pattern: &str, vault: &str, follow: bool) -> R
 
 fn note_io(source: std::io::Error) -> ObsidianError {
     let code = match source.kind() {
+        #[cfg(windows)]
+        _ if source.raw_os_error() == Some(448) => "UNTRUSTED_MOUNT",
         std::io::ErrorKind::NotFound => "NOT_FOUND",
         std::io::ErrorKind::PermissionDenied => "PERMISSION_DENIED",
         std::io::ErrorKind::TimedOut => "TIMEOUT",
@@ -458,12 +460,7 @@ pub async fn list(vault: &str, path: Option<&str>) -> Result<Value> {
         Some(p) => vault_join(vault, p)?,
         None => PathBuf::from(vault),
     };
-    if !root.exists() {
-        return Err(ObsidianError::Invalid(format!(
-            "path does not exist: {}",
-            root.display()
-        )));
-    }
+    root.metadata().map_err(note_io)?;
     let out = run_program(
         "rg",
         &[
@@ -537,12 +534,7 @@ pub async fn links(vault: &str) -> Result<Value> {
 /// wiki writing judgment belongs to the AI.
 pub async fn wiki_sources(vault: &str, path: &str) -> Result<Value> {
     let root = vault_join(vault, path)?;
-    if !root.exists() {
-        return Err(ObsidianError::Invalid(format!(
-            "path does not exist: {}",
-            root.display()
-        )));
-    }
+    root.metadata().map_err(note_io)?;
     let files_out = run_program(
         "rg",
         &[
@@ -714,6 +706,34 @@ mod tests {
             "see [[Note]] and [x](https://a.b/c.md)"
         );
         assert_eq!(convert_md_links("[label](a/b.md)"), "[[b|label]]");
+    }
+
+    #[tokio::test]
+    async fn list_reports_missing_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let err = list(tmp.path().to_str().unwrap(), Some("missing"))
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            ObsidianError::NoteIo {
+                code: "NOT_FOUND",
+                ..
+            }
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn untrusted_mount_is_not_a_missing_note() {
+        let err = note_io(std::io::Error::from_raw_os_error(448));
+        assert!(matches!(
+            err,
+            ObsidianError::NoteIo {
+                code: "UNTRUSTED_MOUNT",
+                ..
+            }
+        ));
     }
 
     #[tokio::test]
