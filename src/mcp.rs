@@ -127,7 +127,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "notes.list",
-        description: "List Markdown notes under a vault folder.",
+        description: "List Markdown notes under a vault folder. For UNTRUSTED_MOUNT use an authorized original vault path, not a junction.",
         props: &[
             ("vault", "Vault folder path"),
             ("path", "Folder inside vault (optional)"),
@@ -215,7 +215,11 @@ fn map_err(e: ObsidianError) -> ErrorData {
         ObsidianError::Io(m) => ErrorData::internal_error(m, None),
         ObsidianError::NoteIo { code, source } => {
             let data = Some(json!({"error_code": code}));
-            let message = format!("{code}: {source}");
+            let message = if code == "UNTRUSTED_MOUNT" {
+                format!("{code}: {source}. Use an authorized original vault path, not a junction.")
+            } else {
+                format!("{code}: {source}")
+            };
             if code == "NOT_FOUND" {
                 ErrorData::invalid_params(message, data)
             } else {
