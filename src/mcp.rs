@@ -67,14 +67,14 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "notes.search_omnisearch",
-        description: "Search the vault with the Omnisearch plugin HTTP API. Errors by name if Obsidian or the plugin is not running.",
+        description: "Optional: requires a running Obsidian app and Omnisearch HTTP API. Use notes.search_rg without plugins.",
         props: &[("query", "Search query")],
         required: &["query"],
         read_only: true,
     },
     ToolDef {
         name: "notes.search_cli",
-        description: "Search the vault with the official Obsidian CLI. Requires the Obsidian app running. Detail: notes.guide topic=cli.",
+        description: "Optional: requires the running app and Obsidian CLI on PATH. Otherwise use notes.search_rg.",
         props: &[
             ("query", "Search query"),
             ("vault", "Vault name (optional)"),
@@ -84,7 +84,7 @@ const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         name: "notes.search_rest",
-        description: "Search the vault with the Local REST API plugin (same plugin that provides Obsidian MCP mode). Key from JOONS_OBSIDIAN_REST_KEY.",
+        description: "Optional: requires a running loopback Local REST API plugin and JOONS_OBSIDIAN_REST_KEY. Otherwise use notes.search_rg.",
         props: &[("query", "Search query")],
         required: &["query"],
         read_only: true,
@@ -97,7 +97,7 @@ const TOOLS: &[ToolDef] = &[
             ("vault", "Vault folder path"),
             (
                 "links",
-                "Set to follow only for trusted linked folders; targets may be outside the vault",
+                "Set to follow for trusted stable trees. Outside targets require JOONS_OBSIDIAN_LINK_ROOTS on the host.",
             ),
         ],
         required: &["pattern", "vault"],
@@ -213,6 +213,15 @@ fn map_err(e: ObsidianError) -> ErrorData {
             None,
         ),
         ObsidianError::Io(m) => ErrorData::internal_error(m, None),
+        ObsidianError::NoteIo { code, source } => {
+            let data = Some(json!({"error_code": code}));
+            let message = format!("{code}: {source}");
+            if code == "NOT_FOUND" {
+                ErrorData::invalid_params(message, data)
+            } else {
+                ErrorData::internal_error(message, data)
+            }
+        }
     }
 }
 

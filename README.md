@@ -67,9 +67,18 @@ Pass the registered vault name to `notes.search_cli`, not its folder path.
 For file search, `notes.search_rg` accepts a folder path. By default ripgrep
 skips nested directory links. For a trusted wiki assembled from junctions,
 use `{"vault":"C:/Example/wiki","pattern":"example","links":"follow"}`.
-This passes `--follow` to ripgrep, including links outside the folder.
-Only enable it if all targets are trusted. Omit `links` for normal searches.
+Before `--follow`, the host checks the entire tree for cycles, unresolved
+links and targets outside the canonical vault. To allow external folders,
+set `JOONS_OBSIDIAN_LINK_ROOTS` to absolute trusted directories separated by
+`;` on Windows or `:` on Linux. Keep the tree stable during search; this
+preflight is not a sandbox against concurrent edits. Omit `links` normally.
 No additional index or background process is needed.
+
+The CLI and plugin tools are optional, not a promise of host availability.
+Use `notes.search_rg` directly on hosts without a configured plugin or CLI.
+Local REST accepts only HTTP(S) origins on `127.0.0.1`, `localhost` or
+`[::1]`, with an optional port. Paths, credentials and remote hosts are
+rejected. The self-signed plugin certificate is not verified on loopback.
 
 ## Run
 
@@ -95,6 +104,7 @@ cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test --locked
 cargo build --release --locked
+python3 tests/contracts.py
 ```
 
 ## Mixed tool contracts

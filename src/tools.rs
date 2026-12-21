@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 pub const MAX_READ_BYTES: u64 = 1_048_576;
@@ -19,6 +19,11 @@ pub enum ObsidianError {
     MissingProgram(String),
     #[error("{0}")]
     Io(String),
+    #[error("{code}: {source}")]
+    NoteIo {
+        code: &'static str,
+        source: std::io::Error,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, ObsidianError>;
@@ -55,6 +60,7 @@ pub async fn run_program_stdin(
     stdin_data: Option<&str>,
 ) -> Result<ProgramOutput> {
     let mut cmd = Command::new(program);
+    cmd.kill_on_drop(true);
     cmd.args(args)
         .stdin(if stdin_data.is_some() {
             Stdio::piped()
@@ -120,10 +126,19 @@ fn env_or(name: &str, default: &str) -> String {
 /// Fails by name when the Obsidian app or plugin is not running.
 pub async fn search_omnisearch(query: &str) -> Result<Value> {
     let base = env_or("JOONS_OMNISEARCH_URL", "http://127.0.0.1:51361");
+    let base = loopback_origin(&base, "JOONS_OMNISEARCH_URL")?;
     let url = format!("{base}/search?q={}", percent_encode(query));
     let out = run_program(
         "curl",
-        &["-sS".into(), "--max-time".into(), "30".into(), url],
+        &[
+            "-q".into(),
+            "--noproxy".into(),
+            "*".into(),
+            "-fsS".into(),
+            "--max-time".into(),
+            "30".into(),
+            url,
+        ],
     )
     .await?;
     if out.exit_code != Some(0) {
@@ -154,23 +169,49 @@ pub async fn search_cli(query: &str, vault: Option<&str>) -> Result<Value> {
     Ok(program_value(out))
 }
 
-/// notes.search_rest: Local REST API plugin simple search.
-/// Default https://127.0.0.1:27124 (self-signed, curl -k),
-/// override JOONS_OBSIDIAN_REST_URL. API key from
-/// JOONS_OBSIDIAN_REST_KEY, passed to curl via stdin config.
+fn loopback_origin<'a>(base: &'a str, env_name: &str) -> Result<&'a str> {
+    let base = base.strip_suffix('/').unwrap_or(base);
+    let valid = base.split_once("://").is_some_and(|(scheme, authority)| {
+        matches!(scheme, "http" | "https")
+            && ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+                authority == *host
+                    || authority
+                        .strip_prefix(host)
+                        .and_then(|s| s.strip_prefix(':'))
+                        .is_some_and(|port| {
+                            port.bytes().all(|b| b.is_ascii_digit())
+                                && port.parse::<u16>().is_ok_and(|n| n > 0)
+                        })
+            })
+    });
+    if !valid {
+        return Err(ObsidianError::Invalid(format!(
+            "{env_name} must be an HTTP(S) loopback origin"
+        )));
+    }
+    Ok(base)
+}
+
 pub async fn search_rest(query: &str) -> Result<Value> {
     let base = env_or("JOONS_OBSIDIAN_REST_URL", "https://127.0.0.1:27124");
+    let base = loopback_origin(&base, "JOONS_OBSIDIAN_REST_URL")?;
     let key = std::env::var("JOONS_OBSIDIAN_REST_KEY").map_err(|_| {
         ObsidianError::Invalid(
             "JOONS_OBSIDIAN_REST_KEY is not set; Local REST API key required".into(),
         )
     })?;
+    if key.is_empty() || key.contains(['"', '\\', '\r', '\n']) {
+        return Err(ObsidianError::Invalid("Invalid Local REST API key".into()));
+    }
     let url = format!("{base}/search/simple/?query={}", percent_encode(query));
     let config = format!("header = \"Authorization: Bearer {key}\"\n");
     let out = run_program_stdin(
         "curl",
         &[
-            "-sS".into(),
+            "-q".into(),
+            "--noproxy".into(),
+            "*".into(),
+            "-fsS".into(),
             "-k".into(),
             "--max-time".into(),
             "30".into(),
@@ -200,6 +241,7 @@ pub async fn search_rg(pattern: &str, vault: &str) -> Result<Value> {
 
 fn rg_args(pattern: &str, vault: &str, follow: bool) -> Vec<String> {
     let mut args = vec![
+        "--no-config".into(),
         "--line-number".into(),
         "--no-heading".into(),
         "--color=never".into(),
@@ -213,7 +255,78 @@ fn rg_args(pattern: &str, vault: &str, follow: bool) -> Vec<String> {
     args
 }
 
+fn check_link_tree(vault: &Path, extra: &[PathBuf]) -> Result<()> {
+    use std::collections::HashSet;
+    use std::fs;
+
+    let invalid = |e: std::io::Error| {
+        ObsidianError::Invalid(format!("Cannot verify linked vault paths: {e}"))
+    };
+    let root = vault.canonicalize().map_err(invalid)?;
+    let mut allowed = vec![root.clone()];
+    for path in extra {
+        if !path.is_absolute() || !path.is_dir() {
+            return Err(ObsidianError::Invalid(
+                "JOONS_OBSIDIAN_LINK_ROOTS requires absolute directories".into(),
+            ));
+        }
+        allowed.push(path.canonicalize().map_err(invalid)?);
+    }
+    let mut active = HashSet::new();
+    let mut done = HashSet::new();
+    let mut stack = vec![(root, false)];
+    while let Some((dir, leaving)) = stack.pop() {
+        if leaving {
+            active.remove(&dir);
+            done.insert(dir);
+            continue;
+        }
+        if done.contains(&dir) {
+            continue;
+        }
+        if !active.insert(dir.clone()) {
+            return Err(ObsidianError::Invalid("Linked vault cycle".into()));
+        }
+        let entries = fs::read_dir(&dir).map_err(invalid)?;
+        stack.push((dir, true));
+        for entry in entries {
+            let entry = entry.map_err(invalid)?;
+            let kind = entry.file_type().map_err(invalid)?;
+            #[cfg(windows)]
+            let linked = {
+                use std::os::windows::fs::MetadataExt;
+                entry.metadata().map_err(invalid)?.file_attributes() & 0x400 != 0
+            };
+            #[cfg(not(windows))]
+            let linked = kind.is_symlink();
+            if linked {
+                let target = entry.path().canonicalize().map_err(invalid)?;
+                if !allowed.iter().any(|base| target.starts_with(base)) {
+                    return Err(ObsidianError::Invalid(
+                        "Link target outside the vault and allowed roots".into(),
+                    ));
+                }
+                if fs::metadata(&target).map_err(invalid)?.is_dir() {
+                    stack.push((target, false));
+                }
+            } else if kind.is_dir() {
+                stack.push((entry.path(), false));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn search_rg_with_links(pattern: &str, vault: &str, follow: bool) -> Result<Value> {
+    if follow {
+        let root = PathBuf::from(vault);
+        let extra = std::env::var_os("JOONS_OBSIDIAN_LINK_ROOTS")
+            .map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
+            .unwrap_or_default();
+        tokio::task::spawn_blocking(move || check_link_tree(&root, &extra))
+            .await
+            .map_err(|e| ObsidianError::Io(e.to_string()))??;
+    }
     let out = run_program("rg", &rg_args(pattern, vault, follow)).await?;
     let mut v = program_value(out);
     if let Some(obj) = v.as_object_mut() {
@@ -225,71 +338,100 @@ pub async fn search_rg_with_links(pattern: &str, vault: &str, follow: bool) -> R
     Ok(v)
 }
 
+fn note_io(source: std::io::Error) -> ObsidianError {
+    let code = match source.kind() {
+        std::io::ErrorKind::NotFound => "NOT_FOUND",
+        std::io::ErrorKind::PermissionDenied => "PERMISSION_DENIED",
+        std::io::ErrorKind::TimedOut => "TIMEOUT",
+        _ => "IO_ERROR",
+    };
+    ObsidianError::NoteIo { code, source }
+}
+
 fn vault_join(vault: &str, path: &str) -> Result<PathBuf> {
-    if path.contains("..") {
-        return Err(ObsidianError::Invalid(format!(
-            "path must stay inside the vault: {path}"
-        )));
+    let invalid = || ObsidianError::Invalid(format!("path must stay inside the vault: {path}"));
+    let relative = Path::new(path);
+    if relative.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        )
+    }) {
+        return Err(invalid());
     }
-    Ok(Path::new(vault).join(path))
+    let root = Path::new(vault);
+    let joined = root.join(relative);
+    for ancestor in joined.ancestors().take_while(|p| *p != root) {
+        match ancestor.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(note_io(e)),
+            Ok(_) => {
+                let resolved = ancestor.canonicalize().map_err(note_io)?;
+                if !resolved.starts_with(root.canonicalize().map_err(note_io)?) {
+                    return Err(invalid());
+                }
+                break;
+            }
+        }
+    }
+    Ok(joined)
 }
 
 /// notes.read: read one note from the vault, capped.
 pub async fn read(vault: &str, path: &str) -> Result<Value> {
     let p = vault_join(vault, path)?;
-    let meta = tokio::fs::metadata(&p)
-        .await
-        .map_err(|e| ObsidianError::Invalid(format!("cannot stat {}: {e}", p.display())))?;
+    let meta = tokio::fs::metadata(&p).await.map_err(note_io)?;
     if meta.is_dir() {
         return Err(ObsidianError::Invalid(format!(
             "{path} is a directory; use notes.list"
         )));
     }
-    let bytes = tokio::fs::read(&p)
+    let file = tokio::fs::File::open(&p).await.map_err(note_io)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_READ_BYTES + 1)
+        .read_to_end(&mut bytes)
         .await
-        .map_err(|e| ObsidianError::Io(e.to_string()))?;
+        .map_err(note_io)?;
     let truncated = bytes.len() as u64 > MAX_READ_BYTES;
-    let slice = &bytes[..bytes.len().min(MAX_READ_BYTES as usize)];
+    if truncated {
+        bytes.truncate(MAX_READ_BYTES as usize);
+        if let Err(e) = std::str::from_utf8(&bytes)
+            && e.error_len().is_none()
+        {
+            bytes.truncate(e.valid_up_to());
+        }
+    }
     Ok(json!({
         "vault": vault,
         "path": path,
         "size_bytes": meta.len(),
         "truncated": truncated,
-        "content": String::from_utf8_lossy(slice),
+        "content": String::from_utf8_lossy(&bytes),
     }))
 }
 
 /// notes.write: create or append only. No overwrite, no delete.
 pub async fn write(vault: &str, path: &str, content: &str, mode: &str) -> Result<Value> {
     let p = vault_join(vault, path)?;
+    let mut options = tokio::fs::OpenOptions::new();
     match mode {
         "create" => {
-            if p.exists() {
-                return Err(ObsidianError::Invalid(format!(
-                    "{path} already exists; use mode=append or another path"
-                )));
-            }
             if let Some(parent) = p.parent()
                 && !parent.as_os_str().is_empty()
             {
-                tokio::fs::create_dir_all(parent)
-                    .await
-                    .map_err(|e| ObsidianError::Io(e.to_string()))?;
+                tokio::fs::create_dir_all(parent).await.map_err(note_io)?;
             }
-            tokio::fs::write(&p, content)
-                .await
-                .map_err(|e| ObsidianError::Io(e.to_string()))?;
+            options.write(true).create_new(true);
         }
         "append" => {
-            let mut f = tokio::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&p)
-                .await
-                .map_err(|e| ObsidianError::Io(e.to_string()))?;
-            f.write_all(content.as_bytes())
-                .await
-                .map_err(|e| ObsidianError::Io(e.to_string()))?;
+            if let Some(parent) = p.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                tokio::fs::create_dir_all(parent).await.map_err(note_io)?;
+            }
+            options.create(true).append(true);
         }
         other => {
             return Err(ObsidianError::Invalid(format!(
@@ -297,9 +439,16 @@ pub async fn write(vault: &str, path: &str, content: &str, mode: &str) -> Result
             )));
         }
     }
-    let meta = tokio::fs::metadata(&p)
-        .await
-        .map_err(|e| ObsidianError::Io(e.to_string()))?;
+    let mut file = options.open(&p).await.map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            ObsidianError::Invalid(format!("{path} already exists; choose another path"))
+        } else {
+            note_io(e)
+        }
+    })?;
+    file.write_all(content.as_bytes()).await.map_err(note_io)?;
+    file.flush().await.map_err(note_io)?;
+    let meta = file.metadata().await.map_err(note_io)?;
     Ok(json!({"vault": vault, "path": path, "mode": mode, "size_bytes": meta.len()}))
 }
 
@@ -460,15 +609,7 @@ pub async fn standardize(vault: &str, path: &str) -> Result<Value> {
     };
     out.push_str(&convert_md_links(body));
     let dest_rel = format!("{}.standard.md", path.strip_suffix(".md").unwrap_or(path));
-    let dest = vault_join(vault, &dest_rel)?;
-    if dest.exists() {
-        return Err(ObsidianError::Invalid(format!(
-            "{dest_rel} already exists; remove it or choose another note"
-        )));
-    }
-    tokio::fs::write(&dest, &out)
-        .await
-        .map_err(|e| ObsidianError::Io(e.to_string()))?;
+    write(vault, &dest_rel, &out, "create").await?;
     Ok(json!({
         "vault": vault,
         "source": path,
@@ -528,6 +669,44 @@ mod tests {
         assert_eq!(&args[args.len() - 4..], ["--follow", "--", "--follow", "."]);
     }
 
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd.exe")
+                .args(["/d", "/c", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .status()
+                .unwrap()
+                .success()
+        );
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    #[tokio::test]
+    async fn linked_search_rejects_external_targets_and_cycles() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let outside = tmp.path().join("vault-other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("note.md"), "outside").unwrap();
+        link_dir(&outside, &root.join("escape"));
+        let vault = root.to_str().unwrap();
+        let result = search_rg_with_links("outside", vault, true).await;
+        assert!(matches!(result, Err(ObsidianError::Invalid(_))));
+        check_link_tree(&root, std::slice::from_ref(&outside)).unwrap();
+        let normal = search_rg("outside", vault).await.unwrap();
+        assert_eq!(normal["stdout"], "");
+
+        let cycle = tmp.path().join("cycle");
+        std::fs::create_dir(&cycle).unwrap();
+        link_dir(&cycle, &cycle.join("back"));
+        let result = search_rg_with_links("test", cycle.to_str().unwrap(), true).await;
+        assert!(matches!(result, Err(ObsidianError::Invalid(_))));
+    }
+
     #[test]
     fn converts_md_links_only() {
         assert_eq!(
@@ -535,6 +714,84 @@ mod tests {
             "see [[Note]] and [x](https://a.b/c.md)"
         );
         assert_eq!(convert_md_links("[label](a/b.md)"), "[[b|label]]");
+    }
+
+    #[tokio::test]
+    async fn note_read_bounds_utf8_and_distinguishes_absence() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().to_str().unwrap();
+        let missing = read(vault, "missing.md").await.unwrap_err();
+        assert!(missing.to_string().contains("NOT_FOUND"));
+        let p = tmp.path().join("test.md");
+        std::fs::write(&p, "").unwrap();
+        let empty = read(vault, "test.md").await.unwrap();
+        assert_eq!(empty["content"], "");
+        assert_eq!(empty["truncated"], false);
+        let prefix = "a".repeat(MAX_READ_BYTES as usize - 1);
+        std::fs::write(&p, format!("{prefix}한")).unwrap();
+        let text = read(vault, "test.md").await.unwrap();
+        assert_eq!(text["size_bytes"], MAX_READ_BYTES + 2);
+        assert_eq!(text["truncated"], true);
+        assert!(text["content"].as_str() == Some(&prefix));
+        std::fs::write(&p, format!("{prefix}b")).unwrap();
+        let exact = read(vault, "test.md").await.unwrap();
+        assert_eq!(exact["truncated"], false);
+        assert_eq!(
+            exact["content"].as_str().unwrap().len(),
+            MAX_READ_BYTES as usize
+        );
+    }
+
+    #[tokio::test]
+    async fn note_create_has_only_one_winner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().to_str().unwrap();
+        let (a, b) = tokio::join!(
+            write(vault, "sub/a.md", "first", "create"),
+            write(vault, "sub/a.md", "second", "create")
+        );
+        assert_ne!(a.is_ok(), b.is_ok());
+        let winner = if a.is_ok() { "first" } else { "second" };
+        assert_eq!(read(vault, "sub/a.md").await.unwrap()["content"], winner);
+    }
+
+    #[test]
+    fn note_paths_stay_in_the_vault() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("vault");
+        let other = tmp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        link_dir(&other, &root.join("linked"));
+        let vault = root.to_str().unwrap();
+        assert!(vault_join(vault, other.to_str().unwrap()).is_err());
+        assert!(vault_join(vault, "linked/sub/new.md").is_err());
+        assert!(vault_join(vault, "sub/new.md").is_ok());
+        assert!(vault_join(vault, "sub/v1..v2.md").is_ok());
+        assert!(vault_join(vault, "sub/../escape.md").is_err());
+    }
+
+    #[tokio::test]
+    async fn append_creates_missing_parent_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let vault = tmp.path().to_str().unwrap();
+        write(vault, "nested/dir/log.md", "line1\n", "append")
+            .await
+            .unwrap();
+        write(vault, "nested/dir/log.md", "line2\n", "append")
+            .await
+            .unwrap();
+        let res = read(vault, "nested/dir/log.md").await.unwrap();
+        assert_eq!(res["content"], "line1\nline2\n");
+    }
+
+    #[test]
+    fn loopback_origin_accepts_and_rejects() {
+        assert!(loopback_origin("http://127.0.0.1:51361", "JOONS_OMNISEARCH_URL").is_ok());
+        assert!(loopback_origin("https://localhost:27124/", "JOONS_OBSIDIAN_REST_URL").is_ok());
+        assert!(loopback_origin("https://[::1]:27124", "JOONS_OBSIDIAN_REST_URL").is_ok());
+        assert!(loopback_origin("http://example.invalid:51361", "JOONS_OMNISEARCH_URL").is_err());
+        assert!(loopback_origin("http://127.0.0.1@evil.invalid", "JOONS_OMNISEARCH_URL").is_err());
     }
 
     #[tokio::test]
@@ -547,6 +804,7 @@ mod tests {
         assert!(write(&vault, "a.md", "x", "create").await.is_err());
         let v = standardize(&vault, "a.md").await.unwrap();
         assert_eq!(v["original_preserved"], json!(true));
+        assert!(standardize(&vault, "a.md").await.is_err());
         let orig = read(&vault, "a.md").await.unwrap();
         assert!(orig.to_string().contains("[b](b.md)"));
         let std = read(&vault, "a.standard.md").await.unwrap();

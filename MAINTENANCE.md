@@ -43,8 +43,8 @@ do not represent it as a tested or activated repair.
    inspect its complete Files changed diff for scope, safety, schema and
    unintended changes. A proposed PR is not approval to merge or deploy.
 3. Inspect the PR's available checks and their actual results; do not assume
-   CI exists or that a missing check passed. This checkout has no
-   `tests/contracts.py`, although `AGENTS.md` names it. Record the exact
+   CI exists or that a missing check passed. Run the local release CLI
+   contracts with `python3 tests/contracts.py`. Record the exact
    head commit and identify checks that need a native environment.
 4. Hand that commit and the reproduction to a maintainer with authorized
    Windows or Linux access. Ask them to run the applicable checks in the
@@ -114,10 +114,10 @@ built `joons-obsidian` on PATH; on Windows its filename ends in `.exe`.
 Set configuration through the host's secret mechanism, not a checked-in
 file, command history, log, screenshot or support transcript. The REST key
 is passed to curl as a bearer header in stdin configuration, not argv.
-The wrapper invokes `curl -k`, disabling certificate verification: keep the
-endpoint trusted and local; do not assume remote HTTPS is authenticated.
-Both HTTP wrappers check curl's process exit status but do not pass `--fail`:
-an HTTP error response can therefore appear in a successful process output.
+REST restricts `curl -k` to loopback HTTP(S) origins (`127.0.0.1`, `localhost`,
+`[::1]` with optional port). It skips curl startup configuration, bypasses
+proxies and uses `--fail`. Trust the local listener: its certificate is not
+verified. Omnisearch checks process status only, not HTTP error status.
 Inspect the response, and do not print credentials while troubleshooting.
 
 ## Vault and approval safety
@@ -131,19 +131,16 @@ enforce approval. The `metadata_only` flag means contract checking must not
 invoke these tools; it does not disable live invocation. Probe mode also
 does **not** intercept write tools.
 
-`vault_join` rejects any path containing the literal `..`, including benign
-names, but does not canonicalize paths, reject absolute paths, or prevent
-symlink escape. A rooted path can bypass the intended vault root. Treat it as
-input validation, not a security sandbox: independently restrict inputs to
-trusted relative paths and trusted directories with no escaping symlinks.
-Do not feed untrusted paths to the server or grant it access beyond what it
-needs.
+`vault_join` rejects rooted or drive-prefixed paths and any literal `..`.
+It checks the nearest existing target or parent against the canonical vault.
+External search roots do not grant note access. The caller still selects
+the vault, and paths can change after validation. Use trusted, stable vaults;
+this is not a sandbox.
 
-Create checks for existence before writing but is not an atomic exclusive
-create; concurrent writers can race. Append creates a missing file but does
-not create parent directories, and repeating append duplicates content.
-Standardization similarly checks destination existence before writing and
-is not concurrency-safe. Do not rely on these operations as transactional
+Create, wiki creation and standardization open new destinations exclusively.
+Append creates a missing file but does not create parent directories, and
+repeating append duplicates content. Exclusive creation does not roll back
+a partial write. Do not rely on these operations as transactional
 or on the presence of sync as a backup. Review destinations, coordinate
 concurrent access, and preserve an independently verified backup when
 needed. The server offers no delete or rollback tool.
@@ -172,8 +169,8 @@ mean no matches, while other failures need investigation.
 | `notes.search_omnisearch` `query` | `P` from `curl -sS --max-time 30` on `/search?q=<percent-encoded query>`. Nonzero curl exit becomes an error. |
 | `notes.search_cli` `query`, `vault?` | `P` from `obsidian [vault=<name>] search query=<query>` (`Obsidian.com` on Windows). Empty vault is omitted; inspect its exit status. |
 | `notes.search_rest` `query` | `P` from POST `/search/simple/?query=<percent-encoded query>`; missing key or nonzero curl exit is an error. |
-| `notes.search_rg` `pattern`, `vault`, `links?` | `P` from `rg --line-number --no-heading --color=never --glob '*.md' [--follow] -- <pattern> <vault>`. Only `links=follow` enables traversal of trusted linked folders, potentially outside the vault. `program` is replaced with `ripgrep (fallback: Obsidian app search not used)`. Pattern is a ripgrep regular expression, not necessarily literal. |
-| `notes.read` `vault`, `path` | `{vault, path, size_bytes, truncated, content}`. Reads the file into memory, then returns at most 1,048,576 bytes decoded lossily; `size_bytes` comes from metadata. A directory errors. |
+| `notes.search_rg` `pattern`, `vault`, `links?` | `P` from `rg --no-config --line-number --no-heading --color=never --glob '*.md' [--follow] -- <pattern> <vault>`. Only `links=follow` enables traversal after checking for cycles and canonical targets inside the vault or `JOONS_OBSIDIAN_LINK_ROOTS` (absolute directories, OS path separator). Use stable, trusted trees only. `program` is replaced with `ripgrep (fallback: Obsidian app search not used)`. Pattern is a ripgrep regular expression, not necessarily literal. |
+| `notes.read` `vault`, `path` | `{vault, path, size_bytes, truncated, content}`. Reads at most 1,048,577 bytes, including one byte to detect truncation. Returns at most 1,048,576 input bytes, omitting a split trailing character for valid UTF-8. Invalid input is decoded lossily. `size_bytes` comes from metadata. A directory errors. |
 | `notes.write` `vault`, `path`, `content`, `mode` | Approval required. `mode` must be `create` or `append`; returns `{vault, path, mode, size_bytes}`. Create makes parent directories and refuses an existing destination; append may create a file. See race caveats above. |
 | `notes.list` `vault`, `path?` | `P` from `rg --files --glob '*.md' <root>`; omitted or empty path selects vault root. Missing root is an error. Normal ripgrep ignore/hidden-file behavior applies. |
 | `notes.links` `vault` | `{vault, link_targets, broken_targets}`. Scans wikilink-like text and compares target basename, case-insensitively, with Markdown file stems. Removes alias and heading suffixes; this is not Obsidian's full resolver. It does not check subprocess exit codes, and truncated/ignored results can make the report incomplete. |
@@ -265,17 +262,19 @@ separate fresh synthetic destination; never use a real vault as a fixture.
   and restart the server so it inherits the corrected environment. Do not
   silently substitute a different search backend.
 * `JOONS_OBSIDIAN_REST_KEY is not set; Local REST API key required`: configure
-  the key securely in the server's environment and restart it. An empty key
-  is technically accepted by the current code but will not establish valid
-  authentication; never print it to check.
+  the key securely in the server's environment and restart it. Empty keys
+  are rejected; never print credentials to check.
 * HTTP failure or empty/unexpected response: check app/plugin state, endpoint,
-  curl exit code and sanitized body separately; HTTP status is not enforced
-  by the wrapper. Avoid remote endpoints with `-k`. Reproduce with a
+  curl exit code and sanitized body separately. REST uses `--fail` but
+  Omnisearch does not. Reproduce with a
   controlled synthetic service before changing code.
 * CLI search returns a structured result but no hits: inspect `exit_code`
   and stderr, app state, CLI availability and vault **name**. Server success
   alone does not mean Obsidian accepted the search.
-* `path must stay inside the vault`, `cannot stat`, or `path does not exist`:
+* `notes.read` file errors include `error.data.error_code` on direct MCP calls:
+  `NOT_FOUND`, `PERMISSION_DENIED`, `TIMEOUT` or `IO_ERROR`. Empty files
+  succeed with `content: ""`. Do not infer absence from missing result fields.
+* `path must stay inside the vault` or `path does not exist`:
   check the supplied relative path and fixture root; `..` anywhere is
   rejected. Do not bypass validation using absolute paths or symlinks.
 * `already exists`: select a new synthetic destination or explicitly review
@@ -316,11 +315,10 @@ joons-developer check --server target/release/joons-obsidian --contract obsidian
 
 Use `.exe` for the Windows server path. The developer checker is an external
 tool, not included in this checkout, and its availability and compatibility
-must be verified separately. `AGENTS.md` also names
-`python3 tests/contracts.py`, but this checkout contains no such file; report
-that missing prerequisite rather than claiming the command passed or
-inventing it. `STANDARD.md` references a legacy schema not present here.
-Neither missing file is needed to read this manual.
+must be verified separately. After building the release executable run
+`python3 tests/contracts.py` for isolated CLI checks, including a simulated
+console launcher on Windows. `STANDARD.md` references a legacy schema not
+present here.
 
 Probe contracts exercise synthetic responses for nine read-only tools and
 metadata for three write tools; they do not execute the real search, vault
