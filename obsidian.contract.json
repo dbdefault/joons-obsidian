@@ -5,6 +5,29 @@
   ],
   "contracts": [
     {
+      "tool": "notes.programs",
+      "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.programs"
+          }
+        }
+      }
+    },
+    {
       "tool": "notes.guide",
       "arguments": {},
       "output_schema": {
@@ -28,8 +51,33 @@
       }
     },
     {
-      "tool": "notes.search_omnisearch",
+      "tool": "notes.vaults",
       "arguments": {},
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "probe",
+          "tool"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "probe": {
+            "const": true
+          },
+          "tool": {
+            "const": "notes.vaults"
+          }
+        }
+      }
+    },
+    {
+      "tool": "notes.search_omnisearch",
+      "arguments": {
+        "query": "fixture"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -52,7 +100,9 @@
     },
     {
       "tool": "notes.search_cli",
-      "arguments": {},
+      "arguments": {
+        "query": "fixture"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -75,7 +125,9 @@
     },
     {
       "tool": "notes.search_rest",
-      "arguments": {},
+      "arguments": {
+        "query": "fixture"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -98,7 +150,10 @@
     },
     {
       "tool": "notes.search_rg",
-      "arguments": {},
+      "arguments": {
+        "vault": "fixture",
+        "pattern": "sample"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -121,7 +176,10 @@
     },
     {
       "tool": "notes.read",
-      "arguments": {},
+      "arguments": {
+        "vault": "fixture",
+        "path": "example.md"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -163,7 +221,11 @@
           },
           "mode": {
             "type": "string",
-            "description": "create or append"
+            "description": "create: new file and missing parents; append: existing file only"
+          },
+          "expected_version": {
+            "type": "string",
+            "description": "Optional for append only. Use the latest sha256: version_token for this PC, vault and path. A mismatch writes nothing."
           }
         },
         "required": [
@@ -177,7 +239,9 @@
     },
     {
       "tool": "notes.list",
-      "arguments": {},
+      "arguments": {
+        "vault": "fixture"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -200,7 +264,9 @@
     },
     {
       "tool": "notes.links",
-      "arguments": {},
+      "arguments": {
+        "vault": "fixture"
+      },
       "output_schema": {
         "type": "object",
         "required": [
@@ -223,7 +289,10 @@
     },
     {
       "tool": "wiki.sources",
-      "arguments": {},
+      "arguments": {
+        "vault": "fixture",
+        "path": "example.md"
+      },
       "output_schema": {
         "type": "object",
         "required": [

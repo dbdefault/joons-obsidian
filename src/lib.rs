@@ -16,8 +16,10 @@
 //! Converting existing files is the separate notes.standardize
 //! tool: original preserved, approval gate applies.
 
+mod append_lock;
 pub mod guide;
 pub mod mcp;
+pub mod programs;
 pub mod tools;
 
 pub const PRODUCT: &str = "JOONS 3.0";

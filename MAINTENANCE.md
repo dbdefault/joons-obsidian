@@ -138,45 +138,67 @@ the vault, and paths can change after validation. Use trusted, stable vaults;
 this is not a sandbox.
 
 Create, wiki creation and standardization open new destinations exclusively.
-Append creates a missing file but does not create parent directories, and
+Append requires an existing file and parent directories, and
 repeating append duplicates content. Exclusive creation does not roll back
 a partial write. Do not rely on these operations as transactional
 or on the presence of sync as a backup. Review destinations, coordinate
 concurrent access, and preserve an independently verified backup when
 needed. The server offers no delete or rollback tool.
 
+## Host-specific program lookup
+
+Run `joons-obsidian programs` under the service account, or call
+`notes.programs` with `{}` on the intended target before relying on external
+helpers. Prefer the MCP result if the launcher's environment differs from
+your shell. Repeat after a change. Each call checks fixed helper names and
+returns `platform`, `lookup_only: true` and the per-operation `tools` map.
+It never spawns helpers, changes PATH, reads credentials or lists executable
+paths. Contract probes return their usual fixture instead.
+
+* `found` names the first candidate in `selected`. Linux checks execute
+  access for the effective user. Windows checks for a file. Invalid images,
+  missing runtime libraries and execution policies can still prevent use.
+* `missing` lists `candidates` and `reason_code: EXECUTABLE_NOT_FOUND`.
+  Have the operator check the installation and the service's PATH on the
+  affected PC. Keep other hosts available.
+* `unusable` marks a `blocked` candidate, such as a directory or an
+  inaccessible file. Check the installation and permissions before retrying.
+
+One `rg` check covers listing, ripgrep search, link checks and wiki
+source discovery. The CLI and curl entries do not check application
+startup, plugin configuration, login, API access or any vault paths.
+
 ## MCP tool reference
 
 Every listed argument is a string. `?` denotes optional; all others are
 needed by normal dispatch. Schemas set `additionalProperties: false`.
-Read-only tools are advertised with an empty `required` array to permit
-isolated probes, even though normal calls still require the arguments
-listed here. See `TOOLS` and `arg` in [`src/mcp.rs`](src/mcp.rs).
+Use the advertised required arguments even for isolated probes. The configured
+source default can supply a vault on supported operations. The wiki write
+target is always explicit. See `TOOLS` and `validate_arguments` in
+[`src/mcp.rs`](src/mcp.rs).
 
-External-process result `P` has `program` (string), `exit_code` (integer or
-null), `stdout` and `stderr` (strings), and `truncated` (boolean). Each
-stream is decoded lossily and independently capped at 200,000 characters
-after collection; `truncated` is true if either was capped. The subprocess
-timeout is 60 seconds; curl additionally receives a 30-second maximum.
-Output is not parsed into search records. Nonzero exit is not uniformly an
-MCP error: CLI, ripgrep search and list return `P` even on nonzero exit.
-Check `exit_code`, stderr and truncation. In particular, ripgrep exit 1 can
-mean no matches, while other failures need investigation.
+External-process results may include `program`, `exit_code`, `stdout`,
+`stderr` and `truncated` (abbreviated `P` below). Check MCP `isError` and
+the tool-specific exit rules. A ripgrep search with exit 1 has no matches.
+Other nonzero search exits and unsuccessful CLI and listing calls are errors.
+The subprocess timeout is 60 seconds. curl has a 30-second limit.
 
 | Tool and arguments | Live result and important behavior |
 | --- | --- |
-| `notes.guide` `topic?` | `{topic, skill, source, source_commit, license, content}`. Omitted topic returns index; canonical topics are `index`, `markdown`, `bases`, `canvas`, `cli`, `headless`, `defuddle`, `knap`. Lookup is trimmed and case-insensitive and supports official-name aliases in `lookup`; unknown topic is an error. |
-| `notes.search_omnisearch` `query` | `P` from `curl -sS --max-time 30` on `/search?q=<percent-encoded query>`. Nonzero curl exit becomes an error. |
-| `notes.search_cli` `query`, `vault?` | `P` from `obsidian [vault=<name>] search query=<query>` (`Obsidian.com` on Windows). Empty vault is omitted; inspect its exit status. |
-| `notes.search_rest` `query` | `P` from POST `/search/simple/?query=<percent-encoded query>`; missing key or nonzero curl exit is an error. |
-| `notes.search_rg` `pattern`, `vault`, `links?` | `P` from `rg --no-config --line-number --no-heading --color=never --glob '*.md' [--follow] -- <pattern> <vault>`. Only `links=follow` enables traversal after checking for cycles and canonical targets inside the vault or `JOONS_OBSIDIAN_LINK_ROOTS` (absolute directories, OS path separator). Use stable, trusted trees only. `program` is replaced with `ripgrep (fallback: Obsidian app search not used)`. Pattern is a ripgrep regular expression, not necessarily literal. |
-| `notes.read` `vault`, `path` | `{vault, path, size_bytes, truncated, content}`. Reads at most 1,048,577 bytes, including one byte to detect truncation. Returns at most 1,048,576 input bytes, omitting a split trailing character for valid UTF-8. Invalid input is decoded lossily. `size_bytes` comes from metadata. A directory errors. |
-| `notes.write` `vault`, `path`, `content`, `mode` | Approval required. `mode` must be `create` or `append`; returns `{vault, path, mode, size_bytes}`. Create makes parent directories and refuses an existing destination; append may create a file. See race caveats above. |
-| `notes.list` `vault`, `path?` | `P` from `rg --files --glob '*.md' <root>`; omitted or empty path selects vault root. Missing root is an error. Normal ripgrep ignore/hidden-file behavior applies. |
-| `notes.links` `vault` | `{vault, link_targets, broken_targets}`. Scans wikilink-like text and compares target basename, case-insensitively, with Markdown file stems. Removes alias and heading suffixes; this is not Obsidian's full resolver. It does not check subprocess exit codes, and truncated/ignored results can make the report incomplete. |
-| `wiki.sources` `vault`, `path` | `{vault, folder, sources:[{path, title}]}`. Lists up to 500 `rg` output lines; title is the first line beginning exactly `title:` in the first 30 lines, stripped of surrounding double quotes, or null. Not a YAML parser; no truncation indicator or subprocess exit check. |
+| `notes.programs` | Check external program names on the selected host without starting them. |
+| `notes.vaults` `offset?` | Host-local MCP registry only. Returns names sorted by key, total, string offset, truncated, nullable next_offset and access_checked=false. Shows up to 50 names per page. No filesystem probes. Valid names are nonblank, have no control characters, slashes, backslashes or colons, and differ from `.` and `..`. Targets must be absolute and NUL-free. Invalid entries are excluded from lookup and listing. Invalid JSON or non-string mappings fail without echoing values. |
+| `notes.guide` `topic?` | `{topic, skill, source, source_commit, license, content}`. Omitted topic returns index; canonical topics are `index`, `markdown`, `bases`, `canvas`, `cli`, `headless`, `defuddle`, `knap`, plus `vaults` which lists registered vault names on this host. Lookup is trimmed and case-insensitive and supports official-name aliases in `lookup`; unknown topic is an error. |
+| `notes.search_omnisearch` `query`, `limit?` | `P` from `curl -sS --max-time 30` on `/search?q=<percent-encoded query>`. Empty query or invalid limit is `INVALID_ARGUMENT`. Unreachable plugin is `NOT_CONFIGURED`. JSON array hits are capped by limit (default 100, max 500) with `truncated`, `total` and `returned`. |
+| `notes.search_cli` `query`, `vault?`, `path?`, `limit?`, `format?` | Requires the desktop CLI on that host. `format` is `text` or `json`; `limit` is 1-500 and defaults to 100. Invalid values are `INVALID_ARGUMENT` and never reach the CLI. Nonzero or missing exit status sets MCP isError and preserves the program result. |
+| `notes.search_rest` `query`, `limit?` | `P` from POST `/search/simple/?query=<percent-encoded query>`; missing key is `NOT_CONFIGURED`. Empty query is `INVALID_ARGUMENT`. JSON hits are capped like Omnisearch. |
+| `notes.search_rg` `pattern`, `vault`, `folder?`, `offset?`, `links?` | Omit folder for the whole vault. Otherwise supply a nonempty relative directory. Omit links unless explicitly following approved links with `follow`. Each page holds at most 32768 bytes of raw ripgrep output. Exit 1 means no matches. Use distinct `matches[].relative_path` with notes.read. Only continue on the same inputs with a returned next_offset. Clipped stderr alone may set truncated without a cursor. |
+| `notes.read` `vault`, `path` | Returns vault, path, original size_bytes, truncated, encoding_lossy and content. Reads one byte past 1 MiB to detect clipping. A split UTF-8 character is omitted. If invalid bytes are replaced, encoding_lossy is true and warning explains the risk. Verify the original encoding before rewriting. |
+| `notes.write` `vault`, `path`, `content`, `mode`, `expected_version?` | Requires approval. Use create or append. Check written_bytes_verified, verify_state and verify_reason after completion. For create and plain append, verify the written range with size checks in blocks of at most 64 KiB. A versioned append checks the entire file again after unlocking. The 1 MiB preview cap applies only to reads. Reread errors, byte mismatches or size changes leave a completed write unverified. Inspect the file before any retry. |
+| `notes.list` `vault`, `path?` | Omitted or empty path lists the vault root. Result includes the vault actually listed. stdout is capped at 200000 characters. Normal ripgrep ignore and hidden filters apply. An empty listing with exit 1 and no diagnostic becomes exit 0. Other nonzero or missing exit codes set MCP isError. |
+| `notes.links` `vault`, `limit?`, `offset?` | Returns link_targets, broken_count and a page of broken_targets (default 200, max 500) with truncated and next_offset. Checks wikilinks outside code, including vault paths and explicit relative targets. Excludes ordinary Markdown links. A clean report does not verify external URLs. |
+| `wiki.sources` `vault`, `path`, `offset?` | Empty path selects the root. Lists up to 500 sorted source notes per page, excluding .standard.md copies. Inspect total and truncated. Use only this tool’s next_offset on the same host, vault and folder. Stop at null and restart after file list changes. Invalid or past-the-end offsets return INVALID_ARGUMENT with the allowed range. |
 | `wiki.write` `vault`, `path`, `content` | Approval required. Calls create-mode write, returning its `{vault, path, mode, size_bytes}`. If content does not start with `---`, prepends title from file stem, `wiki` tag and draft status; existing prefix is accepted without validating YAML. |
-| `notes.standardize` `vault`, `path` | Approval required. Returns `{vault, source, standardized, original_preserved, size_bytes}`; writes sibling `<name>.standard.md`, refuses an existing destination and leaves source unchanged in normal execution. Adds draft frontmatter if text does not start with `---`; `convert_md_links` performs a simple textual conversion of eligible `.md` links, not a complete Markdown parser. Review the copy. |
+| `notes.standardize` `vault`, `path` | Approval required. Returns `{vault, source, standardized, original_preserved, size_bytes}` plus the write verification fields. It writes sibling `<name>.standard.md`, refuses an existing destination and leaves source unchanged in normal execution. Adds draft frontmatter if text does not start with `---`; `convert_md_links` performs a simple textual conversion of eligible `.md` links, not a complete Markdown parser. Review the copy. |
 
 The file and search results can contain private note content. Avoid copying
 them into public issues, logs, or external services; redact paths and content.
@@ -222,13 +244,28 @@ only a synthetic folder you control:
 ```
 
 The result is MCP structured content containing the `notes.read` object
-described above; protocol errors are not the same as a nonzero subprocess
-exit inside a successful result. For an isolated contract probe, launch the
+described above. Check MCP isError and any structured diagnostics. For an isolated contract probe, launch the
 server with `JOONS_CONTRACT_PROBE=1`; a read-only call returns
 `{"ok":true,"probe":true,"tool":"notes.read","note":"isolated contract probe; no live program executed"}`
 instead of accessing a file or external program. The probe runs before
 argument validation and does not establish live functionality. Never use
 probe mode as protection against an actual write call.
+
+## Verify conditional note writes
+
+Use a temporary local vault. Read the entire note with `notes.read`.
+Pass its `version_token` as `expected_version` to `notes.write` in
+append mode. Compare the resulting bytes and token independently, then
+replay the same request. Confirm `VERSION_MISMATCH` and unchanged bytes.
+Also check a concurrent write through Files with the same content token.
+
+`src/tools/versions.rs` streams 64 KiB blocks from the append handle
+under the same nonblocking lock protocol as Files. It checks the current
+content before mutation and reopens the path after releasing the lock.
+Lock contention may fail before the version check. Inspect the note
+before retrying. Locks coordinate cooperating writers on the same
+filesystem. They cannot serialize unrelated editors, path replacements,
+sync replicas or storage that does not honor these locks.
 
 ## Isolated fixture recipe
 
@@ -279,7 +316,7 @@ separate fresh synthetic destination; never use a real vault as a fixture.
   rejected. Do not bypass validation using absolute paths or symlinks.
 * `already exists`: select a new synthetic destination or explicitly review
   the existing output; do not delete or overwrite a user's data as a repair.
-  Missing append parent directories must be created only with authorization.
+  For a new note use approved create, not append. Read back before retrying.
 * Missing links/sources: verify `rg` availability, exit status with a
   controlled reproduction, ignore rules, 200,000-character output cap and
   500-source limit. These tools do not implement full Obsidian resolution.

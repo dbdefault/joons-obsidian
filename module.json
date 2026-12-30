@@ -14,38 +14,48 @@
   ],
   "tools": [
     {
+      "category": "Obsidian/Diagnostics",
+      "description": "Look up fixed helper names on this host without executing them.",
+      "id": "notes.programs"
+    },
+    {
       "category": "Obsidian/Guide",
       "description": "Official Obsidian skill guides (7 skills, MIT).",
       "id": "notes.guide"
     },
     {
+      "category": "Obsidian/Vault",
+      "description": "List registered filesystem vault names on this host without paths or access checks.",
+      "id": "notes.vaults"
+    },
+    {
       "category": "Obsidian/Search",
-      "description": "Search with Omnisearch plugin HTTP API.",
+      "description": "Optional Omnisearch plugin search on the selected PC. Unreachable plugin returns NOT_CONFIGURED. limit defaults to 100 and is capped at 500.",
       "id": "notes.search_omnisearch"
     },
     {
       "category": "Obsidian/Search",
-      "description": "Search with the official Obsidian CLI.",
+      "description": "Obsidian CLI search on a PC with the app running, CLI on PATH and a configured app vault. format is text or json; limit is 1-500 and defaults to 100. Invalid values return INVALID_ARGUMENT.",
       "id": "notes.search_cli"
     },
     {
       "category": "Obsidian/Search",
-      "description": "Search with the Local REST API plugin.",
+      "description": "Optional Local REST API search. Missing JOONS_OBSIDIAN_REST_KEY or an unreachable plugin returns NOT_CONFIGURED. limit defaults to 100 and is capped at 500.",
       "id": "notes.search_rest"
     },
     {
       "category": "Obsidian/Search",
-      "description": "Fallback vault search with ripgrep.",
+      "description": "Search an existing absolute or registered vault with ripgrep. Each page holds at most 32768 bytes of raw ripgrep output. Reuse vault and matches[].relative_path for notes.read.",
       "id": "notes.search_rg"
     },
     {
       "category": "Obsidian/Read",
-      "description": "Read one note from a vault.",
+      "description": "Read a relative note path from an existing absolute or registered vault. Full reads include sha256 and version_token. Keep executed_on as target_pc. On Linux use a relative path such as vscode/README.md and check separators before creating a missing note.",
       "id": "notes.read"
     },
     {
       "category": "Obsidian/Write",
-      "description": "Create or append a note. Requires user approval.",
+      "description": "Create a new note and parents inside an existing vault or append to an existing note. Requires user approval. For append use expected_version from the latest full read, verified create or guarded append. Verify with notes.read.",
       "id": "notes.write",
       "metadata_only": true,
       "input_schema": {
@@ -65,7 +75,11 @@
           },
           "mode": {
             "type": "string",
-            "description": "create or append"
+            "description": "create: new file and missing parents; append: existing file only"
+          },
+          "expected_version": {
+            "type": "string",
+            "description": "Optional for append only. Use the latest sha256: version_token for this PC, vault and path. A mismatch writes nothing."
           }
         },
         "required": [
@@ -79,17 +93,17 @@
     },
     {
       "category": "Obsidian/List",
-      "description": "List Markdown notes in a vault folder.",
+      "description": "List Markdown notes in a vault folder. Results are unsorted and include the vault actually listed. stdout is capped at 200000 characters. Use wiki.sources for original sources in path order.",
       "id": "notes.list"
     },
     {
       "category": "Obsidian/Links",
-      "description": "Wikilink targets and broken ones.",
+      "description": "Wikilink targets and broken ones. Returns broken_count and a page of broken_targets with truncated and next_offset. Default page size 200, maximum 500.",
       "id": "notes.links"
     },
     {
       "category": "Obsidian/Wiki",
-      "description": "Source notes for wiki digest.",
+      "description": "Source notes for wiki digest, at most 500 per page. Invalid offsets return INVALID_ARGUMENT with the allowed range. Read the note to verify titles.",
       "id": "wiki.sources"
     },
     {
